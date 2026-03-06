@@ -123,7 +123,12 @@ class DepthAnything3(nn.Module, PyTorchModelHubMixin):
             Dictionary containing model predictions
         """
         # Determine optimal autocast dtype
-        autocast_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+        # autocast_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+
+        capability = torch.cuda.get_device_capability(image.device)
+        use_bf16 = capability[0] >= 8  # Ampere or newer
+        autocast_dtype = torch.bfloat16 if use_bf16 else torch.float16
+
         with torch.no_grad():
             with torch.autocast(device_type=image.device.type, dtype=autocast_dtype):
                 return self.model(
@@ -272,6 +277,64 @@ class DepthAnything3(nn.Module, PyTorchModelHubMixin):
 
         return prediction
 
+    def fast_inference(
+        self,
+        image: list[np.ndarray | Image.Image | str],
+        extrinsics: np.ndarray | None = None,
+        intrinsics: np.ndarray | None = None,
+        align_to_input_ext_scale: bool = True,
+        infer_gs: bool = False,
+        use_ray_pose: bool = False,
+        ref_view_strategy: str = "saddle_balanced",
+        render_exts: np.ndarray | None = None,
+        render_ixts: np.ndarray | None = None,
+        render_hw: tuple[int, int] | None = None,
+        process_res: int = 504,
+        process_res_method: str = "upper_bound_resize",
+        export_dir: str | None = None,
+        export_format: str = "mini_npz",
+        export_feat_layers: Sequence[int] | None = None,
+        # GLB export parameters
+        conf_thresh_percentile: float = 40.0,
+        num_max_points: int = 1_000_000,
+        show_cameras: bool = True,
+        # Feat_vis export parameters
+        feat_vis_fps: int = 15,
+        # Other export parameters, e.g., gs_ply, gs_video
+        export_kwargs: Optional[dict] = {},
+    ) -> Prediction:
+        """
+        Fast inference for beyondsurf.
+
+        Ignores postprocessing steps and just returns raw outputs and features.
+
+        """
+        if "gs" in export_format:
+            assert infer_gs, "must set `infer_gs=True` to perform gs-related export."
+
+        if "colmap" in export_format:
+            assert isinstance(image[0], str), "`image` must be image paths for COLMAP export."
+
+        # Preprocess images
+        imgs_cpu, extrinsics, intrinsics = self._preprocess_inputs(
+            image, extrinsics, intrinsics, process_res, process_res_method
+        )
+
+        # Prepare tensors for model
+        imgs, ex_t, in_t = self._prepare_model_inputs(imgs_cpu, extrinsics, intrinsics)
+
+        # Normalize extrinsics
+        ex_t_norm = self._normalize_extrinsics(ex_t.clone() if ex_t is not None else None)
+
+        # Run model forward pass
+        export_feat_layers = list(export_feat_layers) if export_feat_layers is not None else []
+
+        raw_output = self._run_model_forward(
+            imgs, ex_t_norm, in_t, export_feat_layers, infer_gs, use_ray_pose, ref_view_strategy
+        )
+
+        return raw_output
+
     def _preprocess_inputs(
         self,
         image: list[np.ndarray | Image.Image | str],
@@ -290,12 +353,12 @@ class DepthAnything3(nn.Module, PyTorchModelHubMixin):
             process_res_method,
         )
         end_time = time.time()
-        logger.info(
-            "Processed Images Done taking",
-            end_time - start_time,
-            "seconds. Shape: ",
-            imgs_cpu.shape,
-        )
+        # logger.info(
+        #     "Processed Images Done taking",
+        #     end_time - start_time,
+        #     "seconds. Shape: ",
+        #     imgs_cpu.shape,
+        # )
         return imgs_cpu, extrinsics, intrinsics
 
     def _prepare_model_inputs(
@@ -385,7 +448,7 @@ class DepthAnything3(nn.Module, PyTorchModelHubMixin):
         if need_sync:
             torch.cuda.synchronize(device)
         end_time = time.time()
-        logger.info(f"Model Forward Pass Done. Time: {end_time - start_time} seconds")
+        # logger.info(f"Model Forward Pass Done. Time: {end_time - start_time} seconds")
         return output
 
     def _convert_to_prediction(self, raw_output: dict[str, torch.Tensor]) -> Prediction:
@@ -393,7 +456,7 @@ class DepthAnything3(nn.Module, PyTorchModelHubMixin):
         start_time = time.time()
         output = self.output_processor(raw_output)
         end_time = time.time()
-        logger.info(f"Conversion to Prediction Done. Time: {end_time - start_time} seconds")
+        # logger.info(f"Conversion to Prediction Done. Time: {end_time - start_time} seconds")
         return output
 
     def _add_processed_images(self, prediction: Prediction, imgs_cpu: torch.Tensor) -> Prediction:
@@ -418,7 +481,7 @@ class DepthAnything3(nn.Module, PyTorchModelHubMixin):
         start_time = time.time()
         export(prediction, export_format, export_dir, **kwargs)
         end_time = time.time()
-        logger.info(f"Export Results Done. Time: {end_time - start_time} seconds")
+        # logger.info(f"Export Results Done. Time: {end_time - start_time} seconds")
 
     def _get_model_device(self) -> torch.device:
         """

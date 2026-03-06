@@ -229,6 +229,11 @@ class DualDPT(nn.Module):
         # 2) Fuse pyramid (main & aux are completely independent)
         fused_main, fused_aux_pyr = self._fuse(resized_feats)
 
+        # Create copies for beyondsurf
+        feats_main = fused_main.clone()
+        feats_aux = fused_aux_pyr[-1].clone()
+
+
         # 3) Upsample to target resolution and (optional) add pos-embed again
         h_out = int(ph * self.patch_size / self.down_ratio)
         w_out = int(pw * self.patch_size / self.down_ratio)
@@ -261,6 +266,10 @@ class DualDPT(nn.Module):
             f"{self.head_main}_conf": main_conf,
             self.head_aux: aux_pred,
             f"{self.head_aux}_conf": aux_conf,
+
+            # For beyondsurf
+            "feats_main": feats_main,
+            "feats_aux": feats_aux,
         }
 
     # -------------------------------------------------------------------------
