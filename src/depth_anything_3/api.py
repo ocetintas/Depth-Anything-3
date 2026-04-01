@@ -286,34 +286,21 @@ class DepthAnything3(nn.Module, PyTorchModelHubMixin):
         infer_gs: bool = False,
         use_ray_pose: bool = False,
         ref_view_strategy: str = "saddle_balanced",
-        render_exts: np.ndarray | None = None,
-        render_ixts: np.ndarray | None = None,
-        render_hw: tuple[int, int] | None = None,
         process_res: int = 504,
         process_res_method: str = "upper_bound_resize",
-        export_dir: str | None = None,
         export_format: str = "mini_npz",
         export_feat_layers: Sequence[int] | None = None,
-        # GLB export parameters
-        conf_thresh_percentile: float = 40.0,
-        num_max_points: int = 1_000_000,
-        show_cameras: bool = True,
-        # Feat_vis export parameters
-        feat_vis_fps: int = 15,
-        # Other export parameters, e.g., gs_ply, gs_video
-        export_kwargs: Optional[dict] = {},
     ) -> Prediction:
         """
         Fast inference for beyondsurf.
 
         Ignores postprocessing steps and just returns raw outputs and features.
 
-        """
-        if "gs" in export_format:
-            assert infer_gs, "must set `infer_gs=True` to perform gs-related export."
+        Only works with this limited setup. Use the OG code if you need more flexibility or export options.
 
-        if "colmap" in export_format:
-            assert isinstance(image[0], str), "`image` must be image paths for COLMAP export."
+        """
+
+        assert extrinsics is None and intrinsics is None, "extrinsics and intrinsics must be None for fast_inference. This is not supported as some steps are skipped here"
 
         # Preprocess images
         imgs_cpu, extrinsics, intrinsics = self._preprocess_inputs(
