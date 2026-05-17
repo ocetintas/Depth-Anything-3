@@ -157,8 +157,8 @@ class DepthAnything3Net(nn.Module):
                 del output.aux[f"feat_layer_{layer}"]
 
         # More feats from DPT
-        output.aux["feats_main"] = output.feats_main.permute(0, 1, 3, 4, 2)  # Rearrange to (B, S, H, W, C)
-        output.aux["feats_aux"] = output.feats_aux.permute(0, 1, 3, 4, 2)  # Rearrange to (B, S, H, W, C)
+        # output.aux["feats_main"] = output.feats_main.permute(0, 1, 3, 4, 2)  # Rearrange to (B, S, H, W, C)
+        # output.aux["feats_aux"] = output.feats_aux.permute(0, 1, 3, 4, 2)  # Rearrange to (B, S, H, W, C)
         # output.aux["feats_dpt"] = torch.cat(
         #     [output.aux["feats_main"], output.aux["feats_aux"]], dim=-1
         # )
